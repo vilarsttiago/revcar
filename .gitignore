@@ -1,8 +1,0 @@
-node_modules/
-.env
-uploads/*
-!uploads/.gitkeep
-*.sql
-*.tar.gz
-test.db
-test.db-*
