@@ -28,4 +28,15 @@ module.exports = {
     bcryptRounds: 10,
     deleteVehiclePhrase: 'CARRO', // frase de confirmacao para apagar veiculo
   },
+  // Posicoes fixas de fotos na vistoria. 'chave' e usada no banco; 'label' na tela.
+  inspectionPositions: [
+    { chave: 'frente', label: 'Frente' },
+    { chave: 'traseira', label: 'Traseira' },
+    { chave: 'lateral_esquerda', label: 'Lateral esquerda' },
+    { chave: 'lateral_direita', label: 'Lateral direita' },
+    { chave: 'painel', label: 'Painel / hodômetro' },
+    { chave: 'motor', label: 'Motor' },
+    { chave: 'pneus', label: 'Pneus' },
+    { chave: 'interior', label: 'Interior' },
+  ],
 };

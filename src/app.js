@@ -13,6 +13,8 @@ const vehicleRoutes = require('./routes/vehicles');
 const entryRoutes = require('./routes/entries');
 const photoRoutes = require('./routes/photos');
 const backupRoutes = require('./routes/backup');
+const notificationRoutes = require('./routes/notifications');
+const inspectionRoutes = require('./routes/inspections');
 
 const app = express();
 
@@ -26,6 +28,8 @@ app.use('/api/vehicles', vehicleRoutes);
 app.use('/api/entries', entryRoutes);
 app.use('/api/photos', photoRoutes);
 app.use('/api/backup', backupRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/inspections', inspectionRoutes);
 
 // Fotos: apenas para usuarios logados
 app.use('/uploads', requireAuth, express.static(config.paths.uploads));

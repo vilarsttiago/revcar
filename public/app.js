@@ -65,6 +65,19 @@ var STATE = {
   stagingFiles:[],           // {blob, url} novas fotos a enviar
   existingPhotos:[],         // fotos ja salvas (ao editar) {id,url}
   stagingItens:[{nome:'',valor:''}], // lista de itens do lançamento em edição
+  hodometroAviso:'',         // texto do aviso de última km (manter/alterar)
+  manterHodometro:false,     // caixa "manter o mesmo hodômetro"
+  ultimoHodometroVeiculo:null, // última km do veículo selecionado
+  notificacoes:[],           // lista de notificações
+  notifNaoLidas:0,           // quantas não lidas (badge do sino)
+  sinoAberto:false,          // painel de notificações aberto
+  inspections:[],            // vistorias carregadas
+  inspectionPositions:[],    // posições fixas de foto
+  vistoriaVeiculo:'',        // veículo selecionado para nova vistoria
+  vistoriaData:'',           // data da nova vistoria
+  vistoriaObs:'',            // observações
+  vistoriaEditId:null,       // vistoria aberta para adicionar fotos
+  vistoriaFiltro:'',         // filtro por veículo na lista
   removedPhotoIds:[],
   filtroVeiculoLancamentos:'',
   buscaResumo:'', anoMensal:new Date().getFullYear(),
@@ -80,6 +93,25 @@ async function loadAll(){
   const [vRes, eRes] = await Promise.all([ api('/vehicles'), api('/entries') ]);
   STATE.vehicles = vRes.vehicles;
   STATE.entries = eRes.entries;
+  await loadNotificacoes();
+  await loadVistorias();
+}
+async function loadVistorias(){
+  try{
+    const r = await api('/inspections');
+    STATE.inspections = r.inspections || [];
+    if(STATE.inspectionPositions.length===0){
+      const p = await api('/inspections/posicoes');
+      STATE.inspectionPositions = p.posicoes || [];
+    }
+  }catch(e){ /* silencioso */ }
+}
+async function loadNotificacoes(){
+  try{
+    const r = await api('/notifications');
+    STATE.notificacoes = r.notifications || [];
+    STATE.notifNaoLidas = r.naoLidas || 0;
+  }catch(e){ /* silencioso */ }
 }
 async function loadUsers(){ const r = await api('/users'); STATE.users = r.users; }
 
@@ -179,7 +211,9 @@ function wireLogin(){
 
 /* ============ App shell ============ */
 function renderApp(){
-  var nav=[{id:'veiculos',label:'Veículos',icon:'🚗'},{id:'lancamentos',label:'Lançamentos',icon:'🧾'},{id:'resumo',label:'Resumo',icon:'📊'}];
+  var nav=[{id:'veiculos',label:'Veículos',icon:'🚗'},{id:'lancamentos',label:'Lançamentos',icon:'🧾'},{id:'resumo',label:'Resumo',icon:'📊'},{id:'vistoria',label:'Vistoria',icon:'🔍'}];
+  var n=STATE.notifNaoLidas||0;
+  var sinoClasse = n>0 ? 'sino tem-nao-lidas' : 'sino';
   return '<div class="app"><aside class="sidebar">'+
     '<div class="brand"><div class="brand-mark">OF</div><div class="brand-text">Oficina<span>Controle de frota</span></div></div>'+
     '<div class="user-chip">👤 <strong>'+escapeHtml(STATE.currentUser?STATE.currentUser.nome:'')+'</strong></div>'+
@@ -188,11 +222,50 @@ function renderApp(){
       '<button class="nav-item '+(STATE.tab==='config'?'active':'')+'" data-nav="config"><span class="nav-icon">⚙️</span><span class="nav-label">Configurações</span></button>'+
       '<button class="nav-item" data-action="sair"><span class="nav-icon">↩</span><span class="nav-label">Sair</span></button>'+
     '</div></aside><main class="main">'+
+      '<div class="topbar">'+
+        '<button class="'+sinoClasse+'" data-action="toggle-sino" title="Notificações">'+
+          '<span class="sino-icone">🔔</span>'+
+          (n>0?'<span class="sino-badge">'+(n>99?'99+':n)+'</span>':'')+
+        '</button>'+
+      '</div>'+
+      (STATE.sinoAberto?renderNotificacoes():'')+
       (STATE.tab==='veiculos'?renderVeiculos():'')+
       (STATE.tab==='lancamentos'?renderLancamentos():'')+
       (STATE.tab==='resumo'?renderResumo():'')+
+      (STATE.tab==='vistoria'?renderVistoria():'')+
       (STATE.tab==='config'?renderConfig():'')+
     '</main></div>';
+}
+
+function renderNotificacoes(){
+  var lista=STATE.notificacoes||[];
+  var itens = lista.length===0
+    ? '<div class="notif-vazio">Nenhuma notificação por enquanto.</div>'
+    : lista.map(function(nt){
+        var cls='notif-item'+(nt.naoLida?' nao-lida':'')+(nt.tipo==='alerta'?' alerta':'');
+        var icone = nt.tipo==='alerta'?'⚠️':(nt.tipo==='veiculo'?'🚗':'🧾');
+        return '<div class="'+cls+'"><span class="notif-icone">'+icone+'</span>'+
+          '<div class="notif-corpo"><div class="notif-msg">'+escapeHtml(nt.mensagem)+'</div>'+
+          '<div class="notif-quando">'+tempoRelativo(nt.criadoEm)+'</div></div></div>';
+      }).join('');
+  return '<div class="notif-overlay" data-action="fechar-sino"></div>'+
+    '<div class="notif-painel">'+
+      '<div class="notif-cabecalho"><strong>Notificações</strong>'+
+        (lista.length>0?'<button class="notif-marcar" data-action="marcar-lidas">Marcar todas como lidas</button>':'')+
+      '</div>'+
+      '<div class="notif-lista">'+itens+'</div>'+
+    '</div>';
+}
+
+function tempoRelativo(iso){
+  try{
+    var d=new Date(iso); var s=Math.floor((Date.now()-d.getTime())/1000);
+    if(s<60)return 'agora';
+    if(s<3600)return 'há '+Math.floor(s/60)+' min';
+    if(s<86400)return 'há '+Math.floor(s/3600)+' h';
+    if(s<604800)return 'há '+Math.floor(s/86400)+' dia(s)';
+    return d.toLocaleDateString('pt-BR');
+  }catch(e){return '';}
 }
 
 /* ---------- Veiculos ---------- */
@@ -215,7 +288,10 @@ function renderVeiculos(){
         return '<div class="plate-card"><div class="plate-visual" data-action="ver-manutencoes" data-id="'+v.id+'" title="Ver manutenções">'+
           '<div class="plate-stripe"></div><div class="plate-number">'+escapeHtml(v.placa)+'</div><div class="plate-city">'+escapeHtml(v.cidade)+'</div></div>'+
           '<div class="plate-meta"><div class="plate-apelido">'+(v.apelido?escapeHtml(v.apelido):'<span style="color:var(--text-faint)">Sem apelido</span>')+'</div>'+
-          '<div class="plate-total-label">Total gasto</div><div class="plate-total">'+formatBRL(v.total)+'</div>'+
+          '<div class="plate-stats">'+
+            '<div><div class="plate-total-label">Total gasto</div><div class="plate-total">'+formatBRL(v.total)+'</div></div>'+
+            '<div><div class="plate-total-label">KM</div><div class="plate-hodometro">'+(v.hodometro!=null?v.hodometro.toLocaleString('pt-BR')+' <span class="km-unit">km</span>':'<span style="color:var(--text-faint);font-size:14px;">—</span>')+'</div></div>'+
+          '</div>'+
           '<div class="plate-actions">'+
             '<button class="btn btn-ghost btn-sm" data-action="ver-manutencoes" data-id="'+v.id+'">Manutenções</button>'+
             '<button class="btn btn-ghost btn-sm" data-action="editar-veiculo" data-id="'+v.id+'">Editar</button>'+
@@ -265,10 +341,16 @@ function renderLancamentos(){
     '<div class="panel"><h2 class="panel-title">'+(editing?'Editar lançamento':'Nova manutenção')+'</h2>'+
     '<form id="f-lancamento"><input type="hidden" name="id" value="'+(editing?editing.id:'')+'">'+
     '<div class="grid-form">'+
-      '<div class="field" style="margin-bottom:0;"><label>Veículo (placa)</label><select name="vehicleId" required>'+
+      '<div class="field" style="margin-bottom:0;"><label>Veículo (placa)</label><select name="vehicleId" id="sel-veiculo" required>'+
         '<option value="" disabled '+(!editing?'selected':'')+'>Selecione</option>'+
         vs.map(function(v){return '<option value="'+v.id+'" '+(editing&&editing.vehicleId===v.id?'selected':'')+'>'+escapeHtml(v.placa)+' — '+escapeHtml(v.cidade)+'</option>';}).join('')+
       '</select></div>'+
+      '<div class="field" style="margin-bottom:0;"><label>Hodômetro (km)</label>'+
+        '<input type="number" name="hodometro" id="input-hodometro" min="0" step="1" placeholder="Ex: 45000" value="'+(editing&&editing.hodometro!=null?editing.hodometro:'')+'"'+(STATE.manterHodometro?' disabled':'')+'>'+
+        '<label class="check-manter"><input type="checkbox" id="chk-manter-hodometro"'+(STATE.manterHodometro?' checked':'')+'> Manter o mesmo hodômetro da última manutenção</label>'+
+        '<div id="hodometro-aviso" class="hodometro-aviso"'+(STATE.hodometroAviso?'':' style="display:none;"')+'>'+(STATE.hodometroAviso||'')+'</div>'+
+        '<div id="hodometro-bloqueio" class="hodometro-bloqueio" style="display:none;"></div>'+
+      '</div>'+
       '<div class="field" style="margin-bottom:0;"><label>Data</label><input type="date" name="data" required value="'+(editing?editing.data:'')+'"></div>'+
       '<div class="field" style="margin-bottom:0;"><label>Serviço realizado</label><input name="servico" placeholder="Troca de óleo" required value="'+(editing?escapeHtml(editing.servico):'')+'"></div>'+
     '</div>'+
@@ -286,12 +368,14 @@ function renderLancamentos(){
         vs.map(function(v){return '<option value="'+v.id+'" '+(STATE.filtroVeiculoLancamentos===v.id?'selected':'')+'>'+escapeHtml(v.placa)+' — '+escapeHtml(v.cidade)+'</option>';}).join('')+
       '</select></h2>'+
     (entries.length===0?'<div class="empty-state"><strong>Nenhuma manutenção encontrada</strong>Use o formulário acima ou troque o filtro de veículo.</div>':
-      '<table class="responsive-table"><thead><tr><th>Placa</th><th>Cidade</th><th>Data</th><th>Serviço</th><th>Itens</th><th class="text-right">Valor</th><th>Nota</th><th></th></tr></thead><tbody>'+
+      '<table class="responsive-table"><thead><tr><th>Placa</th><th>Cidade</th><th>Data</th><th>Km</th><th>Serviço</th><th>Itens</th><th class="text-right">Valor</th><th>Nota</th><th></th></tr></thead><tbody>'+
       entries.map(function(e){
         var v=getVehicle(e.vehicleId); var fc=e.fotoCount||0;
         return '<tr><td data-label="Placa" class="mono">'+(v?escapeHtml(v.placa):'—')+'</td>'+
           '<td data-label="Cidade"><span class="tag-cidade">'+(v?escapeHtml(v.cidade):'—')+'</span></td>'+
-          '<td data-label="Data" class="mono">'+formatDateBR(e.data)+'</td><td data-label="Serviço">'+escapeHtml(e.servico)+'</td>'+
+          '<td data-label="Data" class="mono">'+formatDateBR(e.data)+'</td>'+
+          '<td data-label="Km" class="mono">'+(e.hodometro!=null?e.hodometro.toLocaleString('pt-BR'):'—')+'</td>'+
+          '<td data-label="Serviço">'+escapeHtml(e.servico)+'</td>'+
           '<td data-label="Itens" class="text-muted">'+escapeHtml((e.itensTexto||'')||'—')+'</td>'+
           '<td data-label="Valor" class="text-right mono">'+formatBRL(e.valor)+'</td>'+
           '<td data-label="Nota">'+(fc>0?'<button class="icon-btn has-photos" data-action="ver-fotos" data-id="'+e.id+'" title="Ver fotos">📷 '+fc+'</button>':'<span style="color:var(--text-faint);font-size:12px;">—</span>')+'</td>'+
@@ -335,6 +419,83 @@ function renderResumo(){
       anos.map(function(a,i){return '<div class="bar-row"><div class="bar-label">'+a+'</div><div class="bar-track"><div class="bar-fill" style="width:'+(av[i]/maxA*100).toFixed(1)+'%;"></div></div><div class="bar-value mono">'+formatBRL(av[i])+'</div></div>';}).join('')+
     '</div>';
 }
+
+/* ---------- Vistoria ---------- */
+function renderVistoria(){
+  var vs=STATE.vehicles;
+  var aberta = STATE.vistoriaEditId ? STATE.inspections.find(function(x){return x.id===STATE.vistoriaEditId;}) : null;
+  var html='<div class="page-header"><div><h1 class="page-title">Vistoria</h1><p class="page-sub">Registre o estado do veículo com fotos por posição.</p></div></div>';
+
+  if(aberta){
+    // painel de uma vistoria aberta: fotos por posição + observações
+    var veic=getVehicle(aberta.vehicleId);
+    html+='<div class="panel"><h2 class="panel-title"><span>Vistoria de '+(veic?escapeHtml(veic.placa):'—')+' — '+formatDateBR(aberta.data)+'</span>'+
+      '<button class="btn btn-ghost btn-sm" data-action="fechar-vistoria">← Voltar</button></h2>'+
+      '<div class="vistoria-grid">'+
+      STATE.inspectionPositions.map(function(p){
+        var foto=aberta.fotos.find(function(f){return f.posicao===p.chave;});
+        if(foto){
+          return '<div class="vistoria-pos tem-foto">'+
+            '<div class="vistoria-pos-label">'+escapeHtml(p.label)+'</div>'+
+            '<div class="vistoria-thumb" data-action="ver-foto-vistoria" data-url="'+foto.url+'" style="background-image:url('+foto.url+');"></div>'+
+            '<button class="vistoria-remove" data-action="remover-foto-vistoria" data-id="'+foto.id+'">✕ Remover</button>'+
+          '</div>';
+        }
+        return '<div class="vistoria-pos">'+
+          '<div class="vistoria-pos-label">'+escapeHtml(p.label)+'</div>'+
+          '<label class="vistoria-add"><input type="file" accept="image/*" capture="environment" data-posicao="'+p.chave+'" class="vistoria-file" style="display:none;"><span>📷 Adicionar foto</span></label>'+
+        '</div>';
+      }).join('')+
+      '</div>'+
+      '<div class="field" style="margin-top:16px;"><label>Observações</label>'+
+        '<textarea id="vistoria-obs-edit" rows="3" placeholder="Riscos, amassados, itens faltando, estado geral…">'+escapeHtml(aberta.observacoes||'')+'</textarea></div>'+
+      '<div style="display:flex;gap:8px;margin-top:12px;"><button class="btn btn-primary" data-action="salvar-obs-vistoria" style="width:auto;padding:11px 20px;">Salvar observações</button></div>'+
+    '</div>';
+    return html;
+  }
+
+  // formulário de nova vistoria
+  html+='<div class="panel"><h2 class="panel-title">Nova vistoria</h2>'+
+    (vs.length===0
+      ? '<p class="text-muted" style="font-size:13.5px;">Cadastre um veículo antes de fazer uma vistoria.</p>'
+      : '<form id="f-vistoria"><div class="grid-form">'+
+        '<div class="field" style="margin-bottom:0;"><label>Veículo (placa)</label><select name="vehicleId" required>'+
+          '<option value="" disabled selected>Selecione</option>'+
+          vs.map(function(v){return '<option value="'+v.id+'">'+escapeHtml(v.placa)+' — '+escapeHtml(v.cidade)+'</option>';}).join('')+
+        '</select></div>'+
+        '<div class="field" style="margin-bottom:0;"><label>Data'+(isSuper()?'':' (hoje)')+'</label><input type="date" name="data" required value="'+hojeISO()+'"'+(isSuper()?'':' disabled title="Só um usuário super pode alterar a data."')+'>'+(isSuper()?'':'<span style="font-size:11px;color:var(--text-faint);display:block;margin-top:4px;">A data é a de hoje. Só um super pode registrar em outro dia.</span>')+'</div>'+
+        '<div class="field" style="margin-bottom:0;grid-column:1/-1;"><label>Observações (opcional)</label><textarea name="observacoes" rows="2" placeholder="Estado geral do veículo…"></textarea></div>'+
+        '</div>'+
+        '<div style="display:flex;gap:8px;margin-top:16px;"><button class="btn btn-primary" type="submit" style="width:auto;padding:11px 20px;">Criar e adicionar fotos</button></div>'+
+      '</form>')+
+  '</div>';
+
+  // lista de vistorias
+  var lista=STATE.inspections;
+  html+='<div class="panel"><h2 class="panel-title"><span>'+lista.length+' '+(lista.length===1?'vistoria':'vistorias')+'</span>'+
+    '<select id="filtro-vistoria" style="background:var(--panel-alt);border:1px solid var(--border);color:var(--text);border-radius:7px;padding:7px 10px;font-size:12.5px;">'+
+      '<option value="">Todos os veículos</option>'+
+      vs.map(function(v){return '<option value="'+v.id+'" '+(STATE.vistoriaFiltro===v.id?'selected':'')+'>'+escapeHtml(v.placa)+'</option>';}).join('')+
+    '</select></h2>'+
+    (lista.length===0
+      ? '<p class="text-muted" style="font-size:13.5px;">Nenhuma vistoria registrada ainda.</p>'
+      : '<table class="responsive-table"><thead><tr><th>Placa</th><th>Data</th><th>Fotos</th><th>Observações</th><th></th></tr></thead><tbody>'+
+        lista.filter(function(i){return !STATE.vistoriaFiltro||i.vehicleId===STATE.vistoriaFiltro;}).map(function(i){
+          var v=getVehicle(i.vehicleId);
+          return '<tr><td data-label="Placa" class="mono">'+(v?escapeHtml(v.placa):'—')+'</td>'+
+            '<td data-label="Data" class="mono">'+formatDateBR(i.data)+'</td>'+
+            '<td data-label="Fotos">'+i.fotos.length+' / '+STATE.inspectionPositions.length+'</td>'+
+            '<td data-label="Observações" class="text-muted">'+escapeHtml((i.observacoes||'').slice(0,40)||'—')+((i.observacoes||'').length>40?'…':'')+'</td>'+
+            '<td data-label="Ações"><div class="row-actions">'+
+              '<button class="btn btn-ghost btn-sm" data-action="abrir-vistoria" data-id="'+i.id+'">Ver / fotos</button>'+
+              '<button class="icon-btn danger" data-action="excluir-vistoria" data-id="'+i.id+'" title="Excluir">✕</button>'+
+            '</div></td></tr>';
+        }).join('')+'</tbody></table>')+
+  '</div>';
+  return html;
+}
+
+function hojeISO(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 /* ---------- Config ---------- */
 function renderConfig(){
@@ -459,15 +620,95 @@ function wireApp(){
     b.addEventListener('click',function(){
       STATE.tab=b.getAttribute('data-nav');
       STATE.editingVehicleId=null; STATE.editingEntryId=null;
-      STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.removedPhotoIds=[]; STATE.stagingItens=[{nome:'',valor:''}];
+      STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.removedPhotoIds=[]; STATE.stagingItens=[{nome:'',valor:''}]; STATE.hodometroAviso=''; STATE.manterHodometro=false; STATE.ultimoHodometroVeiculo=null;
       STATE.configMsg=''; STATE.configErr=''; STATE.novoUsuarioMsg=''; STATE.novoUsuarioErr=''; STATE.resetUserId=null;
       STATE.backupMsg=''; STATE.backupErr=''; STATE.backupFile=null; STATE.backupFileName=''; STATE.backupModo='substituir';
+      STATE.vistoriaEditId=null;
       if(STATE.tab==='config'){ loadUsers().then(render); return; }
       render();
     });
   });
   var sair=document.querySelector('[data-action="sair"]');
   if(sair) sair.addEventListener('click', async function(){ try{await api('/logout',{method:'POST'});}catch(e){} STATE.currentUser=null; STATE.screen='login'; STATE.loginError=''; render(); });
+
+  /* Sino de notificações */
+  var sino=document.querySelector('[data-action="toggle-sino"]');
+  if(sino) sino.addEventListener('click', async function(){
+    STATE.sinoAberto=!STATE.sinoAberto;
+    if(STATE.sinoAberto){ await loadNotificacoes(); }
+    render();
+  });
+  var fecharSino=document.querySelector('[data-action="fechar-sino"]');
+  if(fecharSino) fecharSino.addEventListener('click',function(){ STATE.sinoAberto=false; render(); });
+  var marcarLidas=document.querySelector('[data-action="marcar-lidas"]');
+  if(marcarLidas) marcarLidas.addEventListener('click', async function(){
+    try{ await api('/notifications/marcar-lidas',{method:'POST'}); }catch(e){}
+    await loadNotificacoes();
+    render();
+  });
+
+  /* Vistoria */
+  var fVist=document.getElementById('f-vistoria');
+  if(fVist) fVist.addEventListener('submit', async function(e){
+    e.preventDefault();
+    var fd=new FormData(e.target);
+    try{
+      var r=await api('/inspections',{method:'POST',body:{vehicleId:fd.get('vehicleId'),data:fd.get('data')||hojeISO(),observacoes:fd.get('observacoes')}});
+      await loadVistorias();
+      STATE.vistoriaEditId=r.id; // abre direto para adicionar fotos
+      render();
+    }catch(err){ alert(err.message); }
+  });
+  document.querySelectorAll('[data-action="abrir-vistoria"]').forEach(function(b){
+    b.addEventListener('click',function(){ STATE.vistoriaEditId=b.getAttribute('data-id'); render(); window.scrollTo(0,0); });
+  });
+  var fecharVist=document.querySelector('[data-action="fechar-vistoria"]');
+  if(fecharVist) fecharVist.addEventListener('click',function(){ STATE.vistoriaEditId=null; render(); });
+  var filtroVist=document.getElementById('filtro-vistoria');
+  if(filtroVist) filtroVist.addEventListener('change',function(){ STATE.vistoriaFiltro=filtroVist.value; render(); });
+
+  // upload de foto por posição
+  document.querySelectorAll('.vistoria-file').forEach(function(inp){
+    inp.addEventListener('change', async function(e){
+      var f=(e.target.files||[])[0]; if(!f) return;
+      var posicao=inp.getAttribute('data-posicao');
+      try{
+        var blob=await compressToBlob(f,1280,0.72);
+        var form=new FormData();
+        form.append('foto', blob, 'vistoria.jpg');
+        form.append('posicao', posicao);
+        STATE.busy=true; render();
+        await apiUpload('/inspections/'+STATE.vistoriaEditId+'/foto', form);
+        await loadVistorias();
+        STATE.busy=false; render();
+      }catch(err){ STATE.busy=false; alert(err.message); render(); }
+    });
+  });
+  document.querySelectorAll('[data-action="remover-foto-vistoria"]').forEach(function(b){
+    b.addEventListener('click', async function(){
+      if(!confirm('Remover esta foto?'))return;
+      try{ await api('/inspections/foto/'+b.getAttribute('data-id'),{method:'DELETE'}); await loadVistorias(); render(); }
+      catch(err){ alert(err.message); }
+    });
+  });
+  document.querySelectorAll('[data-action="ver-foto-vistoria"]').forEach(function(b){
+    b.addEventListener('click',function(){ STATE.lightbox={photos:[{url:b.getAttribute('data-url')}],index:0}; render(); });
+  });
+  var salvarObs=document.querySelector('[data-action="salvar-obs-vistoria"]');
+  if(salvarObs) salvarObs.addEventListener('click', async function(){
+    var insp=STATE.inspections.find(function(x){return x.id===STATE.vistoriaEditId;});
+    if(!insp) return;
+    var obs=document.getElementById('vistoria-obs-edit').value;
+    try{ await api('/inspections/'+insp.id,{method:'PUT',body:{vehicleId:insp.vehicleId,data:insp.data,observacoes:obs}}); await loadVistorias(); alert('Observações salvas.'); render(); }
+    catch(err){ alert(err.message); }
+  });
+  document.querySelectorAll('[data-action="excluir-vistoria"]').forEach(function(b){
+    b.addEventListener('click', async function(){
+      if(!confirm('Excluir esta vistoria e todas as suas fotos?'))return;
+      try{ await api('/inspections/'+b.getAttribute('data-id'),{method:'DELETE'}); await loadVistorias(); render(); }
+      catch(err){ alert(err.message); }
+    });
+  });
 
   /* Veiculos */
   var fv=document.getElementById('f-veiculo');
@@ -500,11 +741,74 @@ function wireApp(){
   if(cancelExcluir) cancelExcluir.addEventListener('click',function(){ STATE.confirmDeleteVehicleId=null; STATE.confirmDeleteText=''; render(); });
   var modalDel=document.getElementById('modal-delete');
   if(modalDel) modalDel.addEventListener('click',function(e){ if(e.target===modalDel){ STATE.confirmDeleteVehicleId=null; STATE.confirmDeleteText=''; render(); } });
-  document.querySelectorAll('[data-action="ver-manutencoes"]').forEach(function(b){ b.addEventListener('click',function(){ STATE.tab='lancamentos'; STATE.filtroVeiculoLancamentos=b.getAttribute('data-id'); STATE.editingEntryId=null; STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.stagingItens=[{nome:'',valor:''}]; render(); }); });
+  document.querySelectorAll('[data-action="ver-manutencoes"]').forEach(function(b){ b.addEventListener('click',function(){ STATE.tab='lancamentos'; STATE.filtroVeiculoLancamentos=b.getAttribute('data-id'); STATE.editingEntryId=null; STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.stagingItens=[{nome:'',valor:''}]; STATE.hodometroAviso=''; STATE.manterHodometro=false; STATE.ultimoHodometroVeiculo=null; render(); }); });
   var cv=document.querySelector('[data-action="cancelar-veiculo"]'); if(cv) cv.addEventListener('click',function(){STATE.editingVehicleId=null;render();});
 
   /* Lancamentos - filtro */
   var fsel=document.getElementById('filtro-veiculo'); if(fsel) fsel.addEventListener('change',function(){STATE.filtroVeiculoLancamentos=fsel.value;render();});
+
+  /* Hodômetro - ao selecionar veículo, mostra última km e pergunta manter/alterar */
+  var selVeic=document.getElementById('sel-veiculo');
+  if(selVeic) selVeic.addEventListener('change', async function(){
+    var vid=selVeic.value;
+    var avisoEl=document.getElementById('hodometro-aviso');
+    STATE.ultimoHodometroVeiculo=null;
+    if(!vid){ if(avisoEl){avisoEl.style.display='none';} return; }
+    try{
+      var r=await api('/entries/ultimo-hodometro/'+vid);
+      var km=r.hodometro;
+      STATE.ultimoHodometroVeiculo=km;
+      var inp=document.getElementById('input-hodometro');
+      // se a caixa "manter" está marcada, já preenche com a última km
+      if(STATE.manterHodometro && km!=null && inp){ inp.value=km; }
+      if(km==null){
+        if(avisoEl){ avisoEl.innerHTML='Nenhum hodômetro registrado ainda para este veículo. Informe a km atual.'; avisoEl.style.display='block'; }
+      } else {
+        var kmFmt=km.toLocaleString('pt-BR');
+        if(avisoEl){
+          avisoEl.innerHTML='Última km registrada: <b>'+kmFmt+' km</b>. Deseja manter esse valor ou alterar?'+
+            '<div class="aviso-acoes">'+
+              '<button type="button" class="aviso-btn" data-action="hodometro-manter" data-km="'+km+'">Manter '+kmFmt+' km</button>'+
+              '<button type="button" class="aviso-btn" data-action="hodometro-alterar">Alterar (digitar nova)</button>'+
+            '</div>';
+          avisoEl.style.display='block';
+          var bM=avisoEl.querySelector('[data-action="hodometro-manter"]');
+          if(bM) bM.addEventListener('click',function(){ var inp=document.getElementById('input-hodometro'); if(inp){inp.value=bM.getAttribute('data-km');} avisoEl.style.display='none'; });
+          var bA=avisoEl.querySelector('[data-action="hodometro-alterar"]');
+          if(bA) bA.addEventListener('click',function(){ var inp=document.getElementById('input-hodometro'); if(inp){inp.value='';inp.focus();} avisoEl.style.display='none'; });
+        }
+      }
+    }catch(err){ if(avisoEl){avisoEl.style.display='none';} }
+  });
+
+  /* Checkbox "manter o mesmo hodômetro" */
+  var chkManter=document.getElementById('chk-manter-hodometro');
+  if(chkManter) chkManter.addEventListener('change',function(){
+    STATE.manterHodometro=chkManter.checked;
+    var inp=document.getElementById('input-hodometro');
+    if(chkManter.checked){
+      // preenche com a última km (se já conhecida) e trava o campo
+      if(STATE.ultimoHodometroVeiculo!=null && inp){ inp.value=STATE.ultimoHodometroVeiculo; }
+      if(inp) inp.disabled=true;
+    } else {
+      if(inp) inp.disabled=false;
+    }
+  });
+
+  /* Aviso ao vivo: usuário normal não pode registrar km menor que a última */
+  var inpHodo=document.getElementById('input-hodometro');
+  if(inpHodo) inpHodo.addEventListener('input',function(){
+    var alertaEl=document.getElementById('hodometro-bloqueio');
+    if(!alertaEl) return;
+    var val=parseInt(inpHodo.value,10);
+    var ultima=STATE.ultimoHodometroVeiculo;
+    if(!isSuper() && ultima!=null && !isNaN(val) && val<ultima){
+      alertaEl.innerHTML='⚠️ '+val.toLocaleString('pt-BR')+' km é menor que o último ('+ultima.toLocaleString('pt-BR')+' km). Só um usuário super pode registrar uma km menor.';
+      alertaEl.style.display='block';
+    } else {
+      alertaEl.style.display='none';
+    }
+  });
 
   /* Fotos - escolher */
   var fin=document.getElementById('input-fotos');
@@ -528,7 +832,9 @@ function wireApp(){
     var itens=STATE.stagingItens
       .map(function(it){ return {nome:(it.nome||'').trim(), valor:parseFloat(it.valor)||0}; })
       .filter(function(it){ return it.nome!=='' || it.valor>0; });
-    var body={vehicleId:fd.get('vehicleId'),data:fd.get('data'),servico:fd.get('servico'),itens:itens};
+    var hodo=fd.get('hodometro');
+    if(STATE.manterHodometro && STATE.ultimoHodometroVeiculo!=null){ hodo=STATE.ultimoHodometroVeiculo; }
+    var body={vehicleId:fd.get('vehicleId'),data:fd.get('data'),servico:fd.get('servico'),itens:itens,hodometro:hodo};
     try{
       var entryId=id;
       if(id){ await api('/entries/'+id,{method:'PUT',body:body}); }
@@ -541,7 +847,7 @@ function wireApp(){
         STATE.stagingFiles.forEach(function(f,idx){ form.append('fotos', f.blob, 'nota-'+idx+'.jpg'); });
         await apiUpload('/entries/'+entryId+'/photos', form);
       }
-      STATE.editingEntryId=null; STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.removedPhotoIds=[]; STATE.stagingItens=[{nome:'',valor:''}];
+      STATE.editingEntryId=null; STATE.stagingFiles=[]; STATE.existingPhotos=[]; STATE.removedPhotoIds=[]; STATE.stagingItens=[{nome:'',valor:''}]; STATE.hodometroAviso=''; STATE.manterHodometro=false; STATE.ultimoHodometroVeiculo=null;
       await loadAll(); STATE.busy=false; render();
     }catch(err){ STATE.busy=false; alert(err.message); }
   });
@@ -564,7 +870,7 @@ function wireApp(){
       try{ var r=await api('/entries/'+b.getAttribute('data-id')+'/photos'); if(r.photos.length===0){alert('Nenhuma foto anexada.');return;} STATE.lightbox={photos:r.photos,index:0}; render(); }catch(err){alert(err.message);}
     });
   });
-  var cl=document.querySelector('[data-action="cancelar-lancamento"]'); if(cl) cl.addEventListener('click',function(){STATE.editingEntryId=null;STATE.stagingFiles=[];STATE.existingPhotos=[];STATE.removedPhotoIds=[];STATE.stagingItens=[{nome:'',valor:''}];render();});
+  var cl=document.querySelector('[data-action="cancelar-lancamento"]'); if(cl) cl.addEventListener('click',function(){STATE.editingEntryId=null;STATE.stagingFiles=[];STATE.existingPhotos=[];STATE.removedPhotoIds=[];STATE.stagingItens=[{nome:'',valor:''}];STATE.hodometroAviso=''; STATE.manterHodometro=false; STATE.ultimoHodometroVeiculo=null;render();});
 
   /* Itens do lançamento */
   document.querySelectorAll('.item-nome').forEach(function(inp){

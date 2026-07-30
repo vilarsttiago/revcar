@@ -20,10 +20,12 @@ async function collectData() {
   const entries = (await db.query('SELECT * FROM entries ORDER BY criado_em')).rows;
   const entryItems = (await db.query('SELECT * FROM entry_items ORDER BY entry_id, ordem')).rows;
   const photos = (await db.query('SELECT * FROM photos ORDER BY criado_em')).rows;
+  const inspections = (await db.query('SELECT * FROM inspections ORDER BY criado_em')).rows;
+  const inspectionPhotos = (await db.query('SELECT * FROM inspection_photos ORDER BY criado_em')).rows;
   return {
     version: BACKUP_VERSION,
     exportadoEm: new Date().toISOString(),
-    users, vehicles, entries, entryItems, photos,
+    users, vehicles, entries, entryItems, photos, inspections, inspectionPhotos,
   };
 }
 
@@ -110,9 +112,10 @@ async function importFromBuffer(buffer, modo, currentUserId) {
     // Lancamentos
     for (const e of data.entries) {
       await client.query(
-        `INSERT INTO entries (id, vehicle_id, data, servico, itens, valor, criado_em)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING`,
-        [e.id, e.vehicle_id, e.data, e.servico, e.itens, e.valor, e.criado_em]
+        `INSERT INTO entries (id, vehicle_id, data, servico, itens, valor, hodometro, criado_em)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+        [e.id, e.vehicle_id, e.data, e.servico, e.itens, e.valor,
+         (e.hodometro === undefined ? null : e.hodometro), e.criado_em]
       );
     }
 
@@ -134,6 +137,26 @@ async function importFromBuffer(buffer, modo, currentUserId) {
          VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`,
         [p.id, p.entry_id, p.arquivo, p.criado_em]
       );
+    }
+
+    // Vistorias (backups novos; antigos nao tem esses campos)
+    if (Array.isArray(data.inspections)) {
+      for (const insp of data.inspections) {
+        await client.query(
+          `INSERT INTO inspections (id, vehicle_id, data, observacoes, criado_por, criado_em)
+           VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+          [insp.id, insp.vehicle_id, insp.data, insp.observacoes, insp.criado_por, insp.criado_em]
+        );
+      }
+    }
+    if (Array.isArray(data.inspectionPhotos)) {
+      for (const ip of data.inspectionPhotos) {
+        await client.query(
+          `INSERT INTO inspection_photos (id, inspection_id, posicao, arquivo, criado_em)
+           VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+          [ip.id, ip.inspection_id, ip.posicao, ip.arquivo, ip.criado_em]
+        );
+      }
     }
 
     // Garante que o usuario que fez a importacao continua existindo e super

@@ -47,8 +47,28 @@ async function withMeta(e) {
     itens,                              // lista [{nome, valor}]
     itensTexto: itens.map((i) => i.nome).join(', '), // resumo textual
     valor: Number(e.valor),            // total (soma dos itens)
+    hodometro: (e.hodometro === null || e.hodometro === undefined) ? null : Number(e.hodometro),
     fotoCount: await photoService.countForEntry(e.id),
   };
+}
+
+// Retorna a ultima quilometragem registrada de um veiculo (a maior km ja lancada),
+// ou null se nunca houve. Usado para a notificacao de "manter ou alterar".
+async function lastHodometro(vehicleId, excludeEntryId) {
+  let sql = 'SELECT MAX(hodometro) AS km FROM entries WHERE vehicle_id = $1 AND hodometro IS NOT NULL';
+  const params = [vehicleId];
+  if (excludeEntryId) {
+    sql += ' AND id <> $2';
+    params.push(excludeEntryId);
+  }
+  const { rows } = await db.query(sql, params);
+  return (rows[0] && rows[0].km !== null && rows[0].km !== undefined) ? Number(rows[0].km) : null;
+}
+
+function parseHodometro(body) {
+  if (body.hodometro === '' || body.hodometro === null || body.hodometro === undefined) return null;
+  const n = parseInt(body.hodometro, 10);
+  return isNaN(n) ? null : n;
 }
 
 async function list() {
@@ -77,14 +97,15 @@ async function create(body) {
   const { rows } = await db.query('SELECT id FROM vehicles WHERE id = $1', [body.vehicleId]);
   if (rows.length === 0) throw badRequest('Veiculo invalido.');
   const itens = normalizeItens(body);
+  const hodometro = parseHodometro(body);
   const id = uid();
 
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
     await client.query(
-      'INSERT INTO entries (id, vehicle_id, data, servico, itens, valor) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, body.vehicleId, body.data, body.servico.trim(), null, 0]
+      'INSERT INTO entries (id, vehicle_id, data, servico, itens, valor, hodometro) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [id, body.vehicleId, body.data, body.servico.trim(), null, 0, hodometro]
     );
     const total = await replaceItens(client, id, itens);
     await client.query('UPDATE entries SET valor = $1 WHERE id = $2', [total, id]);
@@ -102,14 +123,15 @@ async function update(id, body) {
   const { rows } = await db.query('SELECT id FROM entries WHERE id = $1', [id]);
   if (rows.length === 0) throw notFound('Lancamento nao encontrado.');
   const itens = normalizeItens(body);
+  const hodometro = parseHodometro(body);
 
   const client = await db.getClient();
   try {
     await client.query('BEGIN');
     const total = await replaceItens(client, id, itens);
     await client.query(
-      'UPDATE entries SET vehicle_id = $1, data = $2, servico = $3, itens = $4, valor = $5 WHERE id = $6',
-      [body.vehicleId, body.data, body.servico.trim(), null, total, id]
+      'UPDATE entries SET vehicle_id = $1, data = $2, servico = $3, itens = $4, valor = $5, hodometro = $6 WHERE id = $7',
+      [body.vehicleId, body.data, body.servico.trim(), null, total, hodometro, id]
     );
     await client.query('COMMIT');
   } catch (err) {
@@ -125,4 +147,4 @@ async function remove(id) {
   await db.query('DELETE FROM entries WHERE id = $1', [id]); // cascata remove photos e itens
 }
 
-module.exports = { list, create, update, remove, getItens };
+module.exports = { list, create, update, remove, getItens, lastHodometro };

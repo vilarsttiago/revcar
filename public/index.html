@@ -67,6 +67,10 @@ a{color:var(--amber);} ::selection{background:var(--amber-dim);color:#fff;}
 .plate-meta{padding:12px 14px 14px;}
 .plate-apelido{font-size:13px;color:var(--text-muted);margin-bottom:8px;min-height:16px;}
 .plate-total{font-family:var(--font-mono);font-size:17px;font-weight:600;color:var(--amber);}
+.plate-stats{display:flex;gap:16px;margin-bottom:2px;}
+.plate-stats>div{flex:1;min-width:0;}
+.plate-hodometro{font-family:var(--font-mono);font-size:17px;font-weight:600;color:var(--text);white-space:nowrap;}
+.plate-hodometro .km-unit{font-size:11px;color:var(--text-muted);font-weight:400;}
 .plate-total-label{font-size:10px;color:var(--text-faint);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:2px;}
 .plate-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
 table{width:100%;border-collapse:collapse;font-size:13.5px;}
@@ -98,6 +102,47 @@ tr:last-child td{border-bottom:none;} tbody tr:hover{background:var(--panel-alt)
 .year-btn:hover{color:var(--amber);border-color:var(--amber);}
 .photo-upload-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;}
 .itens-editor{margin-top:16px;}
+.hodometro-aviso{margin-top:8px;font-size:12.5px;line-height:1.5;background:rgba(232,163,61,0.1);border:1px solid var(--amber-dim);color:var(--text);border-radius:7px;padding:9px 11px;}
+.check-manter{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;color:var(--text-muted);cursor:pointer;user-select:none;}
+.check-manter input{width:16px;height:16px;accent-color:var(--amber);cursor:pointer;}
+.hodometro-bloqueio{margin-top:8px;font-size:12.5px;line-height:1.5;background:rgba(224,86,86,0.1);border:1px solid var(--red);color:var(--text);border-radius:7px;padding:9px 11px;}
+.vistoria-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:6px;}
+.vistoria-pos{background:var(--panel-alt);border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;}
+.vistoria-pos.tem-foto{border-color:var(--amber-dim);}
+.vistoria-pos-label{font-size:12px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.4px;}
+.vistoria-thumb{width:100%;height:100px;border-radius:7px;background-size:cover;background-position:center;background-color:var(--panel-alt-2);cursor:pointer;}
+.vistoria-add{display:flex;align-items:center;justify-content:center;height:100px;border:1px dashed var(--border);border-radius:7px;color:var(--text-muted);font-size:12.5px;cursor:pointer;text-align:center;padding:6px;transition:border-color .15s,color .15s;}
+.vistoria-add:hover{border-color:var(--amber);color:var(--amber);}
+.vistoria-remove{background:transparent;border:none;color:var(--text-faint);font-size:11.5px;cursor:pointer;padding:2px;}
+.vistoria-remove:hover{color:var(--red);}
+
+/* Barra superior + sino de notificações */
+.topbar{display:flex;justify-content:flex-end;align-items:center;margin-bottom:8px;height:8px;position:relative;}
+.sino{position:relative;background:transparent;border:none;cursor:pointer;padding:8px;border-radius:10px;line-height:1;transition:background .15s;}
+.sino:hover{background:var(--panel-alt);}
+.sino .sino-icone{font-size:22px;filter:grayscale(1) opacity(0.55);transition:filter .15s;}
+.sino.tem-nao-lidas .sino-icone{filter:none;}
+.sino-badge{position:absolute;top:0;right:0;background:var(--red);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid var(--bg);}
+.notif-overlay{position:fixed;inset:0;z-index:190;}
+.notif-painel{position:fixed;top:58px;right:20px;width:340px;max-width:calc(100vw - 32px);max-height:70vh;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,0.5);z-index:200;display:flex;flex-direction:column;overflow:hidden;}
+.notif-cabecalho{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);}
+.notif-cabecalho strong{font-size:14px;}
+.notif-marcar{background:transparent;border:none;color:var(--amber);font-size:12px;cursor:pointer;font-weight:600;}
+.notif-marcar:hover{text-decoration:underline;}
+.notif-lista{overflow-y:auto;}
+.notif-item{display:flex;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);}
+.notif-item:last-child{border-bottom:none;}
+.notif-item.nao-lida{background:rgba(232,163,61,0.06);}
+.notif-item.alerta{background:rgba(224,86,86,0.08);}
+.notif-icone{font-size:16px;flex-shrink:0;margin-top:1px;}
+.notif-corpo{flex:1;min-width:0;}
+.notif-msg{font-size:13px;line-height:1.45;color:var(--text);}
+.notif-quando{font-size:11px;color:var(--text-faint);margin-top:3px;}
+.notif-vazio{padding:28px 16px;text-align:center;color:var(--text-faint);font-size:13px;}
+.hodometro-aviso b{color:var(--amber);}
+.hodometro-aviso .aviso-acoes{display:flex;gap:8px;margin-top:8px;}
+.hodometro-aviso .aviso-btn{background:var(--panel-alt-2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;}
+.hodometro-aviso .aviso-btn:hover{border-color:var(--amber);color:var(--amber);}
 .itens-label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;color:var(--text-muted);margin-bottom:8px;font-weight:600;}
 .itens-list{display:flex;flex-direction:column;gap:8px;}
 .item-row{display:flex;gap:8px;align-items:center;}
@@ -232,6 +277,7 @@ tr:last-child td{border-bottom:none;} tbody tr:hover{background:var(--panel-alt)
   .lightbox-prev{left:10px;} .lightbox-next{right:10px;}
   .lightbox-close{top:12px;right:12px;}
   .search-box input{font-size:16px;}
+  .notif-painel{top:52px;right:10px;left:10px;width:auto;max-width:none;}
   .tabs-year{gap:8px;}
   .tabs-year input{font-size:16px;}
 }

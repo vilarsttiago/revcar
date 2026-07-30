@@ -13,6 +13,15 @@ async function totalGasto(vehicleId) {
   return rows[0].t;
 }
 
+// Ultima quilometragem registrada do veiculo (a maior km ja lancada), ou null.
+async function ultimoHodometro(vehicleId) {
+  const { rows } = await db.query(
+    'SELECT MAX(hodometro) AS km FROM entries WHERE vehicle_id = $1 AND hodometro IS NOT NULL',
+    [vehicleId]
+  );
+  return (rows[0] && rows[0].km !== null && rows[0].km !== undefined) ? Number(rows[0].km) : null;
+}
+
 async function list() {
   const { rows } = await db.query('SELECT * FROM vehicles ORDER BY criado_em');
   const out = [];
@@ -20,6 +29,7 @@ async function list() {
     out.push({
       id: v.id, placa: v.placa, cidade: v.cidade, apelido: v.apelido || '',
       total: await totalGasto(v.id),
+      hodometro: await ultimoHodometro(v.id),
     });
   }
   return out;
@@ -55,4 +65,9 @@ async function remove(id, confirmacao) {
   await db.query('DELETE FROM vehicles WHERE id = $1', [id]); // cascata remove entries e photos
 }
 
-module.exports = { totalGasto, list, create, update, remove };
+async function placaOf(id) {
+  const { rows } = await db.query('SELECT placa FROM vehicles WHERE id = $1', [id]);
+  return rows[0] ? rows[0].placa : '';
+}
+
+module.exports = { totalGasto, list, create, update, remove, placaOf };

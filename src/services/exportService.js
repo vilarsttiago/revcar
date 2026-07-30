@@ -40,11 +40,11 @@ async function buildWorkbook() {
   const lancamentos = (await db.query(`
     SELECT e.data, v.placa, v.cidade, v.apelido, e.servico,
            COALESCE(string_agg(ei.nome, ', ' ORDER BY ei.ordem), '') AS itens,
-           e.valor
+           e.hodometro, e.valor
     FROM entries e
     JOIN vehicles v ON v.id = e.vehicle_id
     LEFT JOIN entry_items ei ON ei.entry_id = e.id
-    GROUP BY e.id, v.placa, v.cidade, v.apelido, e.servico, e.data, e.valor
+    GROUP BY e.id, v.placa, v.cidade, v.apelido, e.servico, e.data, e.hodometro, e.valor
     ORDER BY e.data DESC
   `)).rows;
 
@@ -64,6 +64,7 @@ async function buildWorkbook() {
     { header: 'Cidade', key: 'cidade', width: 22 },
     { header: 'Apelido', key: 'apelido', width: 20 },
     { header: 'Data', key: 'data', width: 14 },
+    { header: 'Hodômetro (km)', key: 'hodometro', width: 16 },
     { header: 'Serviço Realizado', key: 'servico', width: 36 },
     { header: 'Itens / Peças', key: 'itens', width: 30 },
     { header: 'Valor (R$)', key: 'valor', width: 16 },
@@ -72,10 +73,13 @@ async function buildWorkbook() {
   for (const l of lancamentos) {
     const row = wsL.addRow({
       placa: l.placa, cidade: l.cidade, apelido: l.apelido || '',
-      data: formatDate(l.data), servico: l.servico, itens: l.itens || '',
+      data: formatDate(l.data),
+      hodometro: (l.hodometro === null || l.hodometro === undefined) ? '' : Number(l.hodometro),
+      servico: l.servico, itens: l.itens || '',
       valor: Number(l.valor),
     });
     row.getCell('valor').numFmt = 'R$ #,##0.00';
+    row.getCell('hodometro').numFmt = '#,##0';
   }
   // Linha de total
   if (lancamentos.length > 0) {
@@ -87,7 +91,7 @@ async function buildWorkbook() {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CLARO } };
     });
   }
-  wsL.autoFilter = { from: 'A1', to: 'G1' };
+  wsL.autoFilter = { from: 'A1', to: 'H1' };
   wsL.views = [{ state: 'frozen', ySplit: 1 }];
 
   // ---------- Aba 2: Veiculos ----------

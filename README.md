@@ -15,8 +15,19 @@ com login individual, papéis de acesso e fotos das notas fiscais.
 - Login individual (senhas com hash bcrypt).
 - Papéis **super** (apaga tudo, gerencia usuários) e **normal** (só apaga lançamentos).
 - Confirmação por frase (**CARRO**) ao apagar veículo.
+- **Sino de notificações** no topo: avisa quando outra pessoa adiciona/edita/apaga
+  algo e quando um hodômetro é registrado menor que o anterior; fica vermelho com
+  a contagem de não lidas e cinza quando não há nenhuma.
+- **Trava de hodômetro**: um usuário normal não consegue registrar uma km menor
+  que a última do veículo (evita erro de digitação); apenas o super pode forçar,
+  e nesse caso um alerta é criado no sino.
+- **Vistoria de veículo**: aba própria onde você seleciona a placa e registra o
+  estado do carro com fotos por posição fixa (frente, traseira, laterais, painel,
+  motor, pneus, interior), data e observações. Todos podem registrar.
 - Lançamentos com **vários itens/peças** (cada um com seu valor) e **total somado
-  automaticamente**; fotos das notas; resumo com busca e gastos mensal/anual.
+  automaticamente**; **hodômetro (km)** por manutenção, com aviso da última km
+  registrada ao selecionar o veículo; fotos das notas; resumo com busca e gastos
+  mensal/anual.
 - **Backup e restauração pela interface** (só super): exporta um `.zip` com dados
   e fotos; importa escolhendo entre substituir tudo ou mesclar.
 - **Exportar planilha Excel** (só super): gera um `.xlsx` com abas de lançamentos,
@@ -49,7 +60,9 @@ src/
     ├── entryService.js   lançamentos + total
     ├── photoService.js   fotos (banco + arquivos em disco)
     ├── backupService.js  exportar/importar zip (dados + fotos)
-    └── exportService.js  gerar planilha Excel (.xlsx)
+    ├── exportService.js  gerar planilha Excel (.xlsx)
+    ├── notificationService.js  notificações (sino) por usuário
+    └── inspectionService.js  vistorias (fotos por posição)
 public/                   Frontend (index.html, app.js).
 uploads/                  Fotos das notas (geradas em uso).
 ```
